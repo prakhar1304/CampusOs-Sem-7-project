@@ -1,0 +1,13 @@
+node_modules
+.next
+.pgdata
+.env
+*.log
+next-env.d.ts
+*.tsbuildinfo
+scripts/_*
+.DS_Store
+
+# override the global ~/.gitignore (which ignores lib/ and *.md)
+!lib/
+!*.md

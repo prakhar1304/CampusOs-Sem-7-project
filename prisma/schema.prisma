@@ -1,0 +1,438 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  COMPANY
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  role          Role
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  lastLoginAt   DateTime?
+  student       StudentProfile?
+  company       Company?
+  notifications Notification[]
+}
+
+// ───────────────────────────── Students ─────────────────────────────
+
+model StudentProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rollNo          String   @unique // college-issued student ID
+  enrollmentNo    String?
+  branch          String // CSE, IT, ECE, EE, ME, CE, AIML, DS
+  batch           Int // graduation year, e.g. 2027
+  semester        Int      @default(7)
+  section         String?
+  cgpa            Float    @default(0)
+  backlogs        Int      @default(0)
+  phone           String?
+  bio             String?
+  headline        String?
+  linkedinUrl     String?
+  resumeUrl       String?
+  avatarHue       Int      @default(260)
+  points          Int      @default(0)
+  pointsBreakdown Json?
+  streakDays      Int      @default(0)
+  lastActiveAt    DateTime?
+  lastSyncedAt    DateTime?
+  placed          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  platforms        PlatformAccount[]
+  achievements     Achievement[]
+  applications     Application[]
+  snapshots        PointsSnapshot[]
+  sheets           Sheet[]
+  groupMemberships GroupMember[]
+  groupsOwned      Group[]             @relation("GroupOwner")
+  groupMessages    GroupMessage[]
+  groupProblemsAdded GroupProblem[]
+  groupSolves      GroupProblemSolve[]
+  challengesSent   Challenge[]         @relation("Challenger")
+  challengesGot    Challenge[]         @relation("Opponent")
+  questions        ForumQuestion[]
+  answers          ForumAnswer[]
+  votes            ForumVote[]
+  results          ResultEntry[]
+}
+
+model PlatformAccount {
+  id         String    @id @default(cuid())
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  platform   String // GITHUB | LEETCODE | CODEFORCES | CODECHEF | GFG | HACKERRANK
+  username   String
+  stats      Json?
+  lastSynced DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([studentId, platform])
+}
+
+model PointsSnapshot {
+  id        String   @id @default(cuid())
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  points    Int
+  rank      Int?
+  date      DateTime @default(now())
+
+  @@index([studentId, date])
+}
+
+model Achievement {
+  id          String    @id @default(cuid())
+  studentId   String
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title       String
+  category    String // HACKATHON | CERTIFICATION | INTERNSHIP | COMPETITION | PUBLICATION | OPEN_SOURCE | OTHER
+  level       String    @default("COLLEGE") // COLLEGE | STATE | NATIONAL | INTERNATIONAL
+  position    String? // Winner, Runner-up, Participant...
+  description String?
+  proofUrl    String?
+  date        DateTime  @default(now())
+  status      String    @default("PENDING") // PENDING | VERIFIED | REJECTED
+  points      Int       @default(0)
+  reviewNote  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+// ───────────────────────────── Companies & drives ─────────────────────────────
+
+model Company {
+  id              String   @id @default(cuid())
+  userId          String?  @unique
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name            String
+  industry        String?
+  website         String?
+  logoColor       String   @default("#2555fb")
+  contactName     String
+  contactEmail    String   @unique
+  phone           String?
+  description     String?
+  status          String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  initialPassword String? // shown to the college admin until the company changes it
+  approvedAt      DateTime?
+  createdAt       DateTime @default(now())
+  drives          Drive[]
+}
+
+model Drive {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title       String
+  role        String
+  description String
+  jobType     String   @default("FULL_TIME") // FULL_TIME | INTERNSHIP | INTERNSHIP_PPO
+  ctc         Float // LPA (or stipend in thousands / month for internships)
+  location    String
+  minCgpa     Float    @default(0)
+  maxBacklogs Int      @default(0)
+  branches    String[]
+  batches     Int[]
+  minPoints   Int      @default(0)
+  skills      String[]
+  openings    Int      @default(1)
+  deadline    DateTime
+  status      String   @default("OPEN") // OPEN | CLOSED | COMPLETED
+  createdAt   DateTime @default(now())
+  rounds       Round[]
+  applications Application[]
+}
+
+model Round {
+  id          String    @id @default(cuid())
+  driveId     String
+  drive       Drive     @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  name        String
+  type        String // ASSESSMENT | QA_TEST | AI_ROUND | TECHNICAL | GROUP_DISCUSSION | HR | OTHER
+  order       Int
+  maxScore    Int       @default(100)
+  passScore   Int?
+  scheduledAt DateTime?
+  description String?
+  results     RoundResult[]
+  currentApps Application[]
+}
+
+model Application {
+  id             String   @id @default(cuid())
+  driveId        String
+  drive          Drive    @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status         String   @default("APPLIED") // APPLIED | IN_PROCESS | SELECTED | REJECTED | WITHDRAWN
+  currentRoundId String?
+  currentRound   Round?   @relation(fields: [currentRoundId], references: [id], onDelete: SetNull)
+  offerCtc       Float?
+  totalScore     Float    @default(0)
+  appliedAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  roundResults   RoundResult[]
+
+  @@unique([driveId, studentId])
+}
+
+model RoundResult {
+  id            String    @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  roundId       String
+  round         Round     @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  score         Float?
+  status        String    @default("PENDING") // PENDING | CLEARED | FAILED
+  remarks       String?
+  evaluatedAt   DateTime?
+
+  @@unique([applicationId, roundId])
+}
+
+// ───────────────────────────── Notifications & announcements ─────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   @default("INFO") // INFO | DRIVE | APPLICATION | CHALLENGE | ACHIEVEMENT | RESULT | GROUP | ANNOUNCEMENT | SYSTEM
+  title     String
+  body      String
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  audience  String   @default("ALL") // ALL | BATCH:<year> | BRANCH:<code>
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────────── Groups ─────────────────────────────
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  topic       String   @default("DSA")
+  joinCode    String   @unique
+  ownerId     String
+  owner       StudentProfile @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  targetDate  DateTime?
+  createdAt   DateTime @default(now())
+  members     GroupMember[]
+  problems    GroupProblem[]
+  messages    GroupMessage[]
+}
+
+model GroupMember {
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  role      String   @default("MEMBER") // OWNER | MEMBER
+  joinedAt  DateTime @default(now())
+
+  @@id([groupId, studentId])
+}
+
+model GroupProblem {
+  id         String   @id @default(cuid())
+  groupId    String
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  title      String
+  url        String?
+  difficulty String   @default("MEDIUM")
+  addedById  String
+  addedBy    StudentProfile @relation(fields: [addedById], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  solves     GroupProblemSolve[]
+}
+
+model GroupProblemSolve {
+  problemId String
+  problem   GroupProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  solvedAt  DateTime @default(now())
+
+  @@id([problemId, studentId])
+}
+
+model GroupMessage {
+  id        String   @id @default(cuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────────── P2P challenges & Q&A ─────────────────────────────
+
+model QuizQuestion {
+  id          String   @id @default(cuid())
+  subject     String // DSA | DBMS | OS | CN | OOP | JAVA | PYTHON | WEB | ML | APTITUDE
+  question    String
+  options     String[]
+  answerIndex Int
+  difficulty  String   @default("MEDIUM")
+  explanation String?
+}
+
+model Challenge {
+  id              String    @id @default(cuid())
+  mode            String    @default("DUEL") // DUEL (question bank, both play) | CUSTOM (challenger writes the questions)
+  subject         String
+  challengerId    String
+  challenger      StudentProfile @relation("Challenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponentId      String
+  opponent        StudentProfile @relation("Opponent", fields: [opponentId], references: [id], onDelete: Cascade)
+  questions       Json // [{question, options[], answerIndex, explanation?}]
+  message         String?
+  status          String    @default("PENDING") // PENDING | ACTIVE | COMPLETED | DECLINED
+  challengerScore Int?
+  opponentScore   Int?
+  challengerTime  Int? // ms
+  opponentTime    Int?
+  challengerAnswers Json?
+  opponentAnswers   Json?
+  winnerId        String?
+  createdAt       DateTime  @default(now())
+  completedAt     DateTime?
+}
+
+model ForumQuestion {
+  id        String   @id @default(cuid())
+  authorId  String
+  author    StudentProfile @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  subject   String
+  tags      String[]
+  views     Int      @default(0)
+  solved    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  answers   ForumAnswer[]
+}
+
+model ForumAnswer {
+  id         String   @id @default(cuid())
+  questionId String
+  question   ForumQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     StudentProfile @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body       String
+  accepted   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  votes      ForumVote[]
+}
+
+model ForumVote {
+  answerId  String
+  answer    ForumAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([answerId, studentId])
+}
+
+// ───────────────────────────── Sheets (Striver / custom trackers) ─────────────────────────────
+
+model SheetTemplate {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  author      String
+  description String
+  color       String   @default("#c9b8f5")
+  problems    Json // [{title, url, topic, difficulty}]
+}
+
+model Sheet {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      StudentProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name       String
+  source     String   @default("CUSTOM") // template slug or CUSTOM
+  sourceUrl  String?
+  color      String   @default("#c9b8f5")
+  createdAt  DateTime @default(now())
+  problems   SheetProblem[]
+}
+
+model SheetProblem {
+  id         String    @id @default(cuid())
+  sheetId    String
+  sheet      Sheet     @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  title      String
+  url        String?
+  topic      String    @default("General")
+  difficulty String    @default("MEDIUM")
+  order      Int       @default(0)
+  status     String    @default("TODO") // TODO | SOLVED | REVISIT
+  notes      String?
+  solvedAt   DateTime?
+}
+
+// ───────────────────────────── Results ─────────────────────────────
+
+model ResultSet {
+  id          String    @id @default(cuid())
+  title       String
+  semester    Int
+  batch       Int?
+  branch      String?
+  examType    String    @default("SEMESTER") // SEMESTER | INTERNAL | ASSESSMENT
+  subjects    String[]
+  maxMarks    Int       @default(100)
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  entries     ResultEntry[]
+}
+
+model ResultEntry {
+  id          String   @id @default(cuid())
+  resultSetId String
+  resultSet   ResultSet @relation(fields: [resultSetId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  marks       Json // { [subject]: number }
+  sgpa        Float?
+  status      String   @default("PASS") // PASS | FAIL
+  remarks     String?
+
+  @@unique([resultSetId, studentId])
+}
+
+// ───────────────────────────── Settings ─────────────────────────────
+
+model Setting {
+  key   String @id
+  value String
+}
